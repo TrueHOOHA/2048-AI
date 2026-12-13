@@ -6,12 +6,16 @@
   "type": "module",
   "scripts": {
     "start": "npx http-server -o",
-    "dev": "npx http-server -o -c-1"
+    "dev": "npx http-server -o -c-1",
+    "test": "node --test tests/"
   },
-  "keywords": ["2048", "game", "ai", "expectimax", "mcts"],
+  "keywords": [
+    "2048",
+    "game",
+    "ai",
+    "expectimax",
+    "mcts"
+  ],
   "author": "AI",
-  "license": "GPL-3.0",
-  "devDependencies": {
-    "http-server": "^14.1.1"
-  }
+  "license": "GPL-3.0"
 }

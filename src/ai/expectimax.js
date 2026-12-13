@@ -1,5 +1,5 @@
 import { Evaluator } from './evaluator.js';
-import { gridToBB, bbToGrid, move, getEmptyCells, hasAvailableMoves } from './bitboard.js';
+import { gridToBB, bbToGridInto, move, getEmptyCells } from './bitboard.js';
 
 export class ExpectimaxAI {
     constructor(depth = 5) {
@@ -9,10 +9,16 @@ export class ExpectimaxAI {
         this.transpositionTable = new Map();
         this.maxTableSize = 20000;
         this.moveOrder = [1, 2, 3, 0];
+        // 叶子评估复用一个 grid，避免高频分配
+        this.scratchGrid = Array.from({ length: 4 }, () => new Array(4).fill(0));
     }
 
     setDepth(depth) {
         this.depth = depth;
+    }
+
+    evaluateBB(bb) {
+        return this.evaluator.evaluate(bbToGridInto(bb, this.scratchGrid));
     }
 
     getBestMove(game, depth = this.depth) {
@@ -29,7 +35,6 @@ export class ExpectimaxAI {
                     bestScore = score;
                     bestDirection = direction;
                 }
-                if (score > 1000000) break;
             }
         }
         return bestDirection;
@@ -38,8 +43,10 @@ export class ExpectimaxAI {
     expectimax(bb, depth, isMaxPlayer) {
         this.nodesEvaluated++;
 
-        if (depth === 0 || !hasAvailableMoves(bb)) {
-            return this.evaluator.evaluate(bbToGrid(bb));
+        // 深度优先到达叶子。无需单独判断“无路可走”：max 层会因没有合法移动
+        // 回退到评估值，chance 层会因为无空格回退到评估值。
+        if (depth === 0) {
+            return this.evaluateBB(bb);
         }
 
         const gridKey = bb.toString() + ":" + depth + (isMaxPlayer ? "m" : "c");
@@ -57,14 +64,12 @@ export class ExpectimaxAI {
                     const moveScore = this.expectimax(result.bb, depth - 1, false) + result.scoreDelta;
                     bestScore = Math.max(bestScore, moveScore);
                 }
-                if (bestScore > 500000 && depth > 3) break;
-                if (result.moved && result.scoreDelta > 5000 && depth > 2) break;
             }
-            score = bestScore === -Infinity ? this.evaluator.evaluate(bbToGrid(bb)) : bestScore;
+            score = bestScore === -Infinity ? this.evaluateBB(bb) : bestScore;
         } else {
             const availablePositions = getEmptyCells(bb);
             if (availablePositions.length === 0) {
-                score = this.evaluator.evaluate(bbToGrid(bb));
+                score = this.evaluateBB(bb);
             } else {
                 let totalScore = 0;
                 const sampleSize = Math.min(3, availablePositions.length);

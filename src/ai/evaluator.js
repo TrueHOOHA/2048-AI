@@ -19,12 +19,15 @@ export class Evaluator {
      */
     evaluate(grid) {
         let score = 0;
+        let emptyTiles = 0;
 
         // 1. 权重矩阵得分：鼓励大数字在蛇形高位
         for (let x = 0; x < this.gameSize; x++) {
             for (let y = 0; y < this.gameSize; y++) {
                 if (grid[x][y] !== 0) {
                     score += this.weightMatrix[x][y] * grid[x][y];
+                } else {
+                    emptyTiles++;
                 }
             }
         }
@@ -32,8 +35,7 @@ export class Evaluator {
         // 2. 平滑度：相邻方块值相近（容易合并）
         score += this.evaluateSmoothness(grid) * 500;
 
-        // 3. 空格数量：保持棋盘灵活性
-        const emptyTiles = this.getAvailablePositions(grid).length;
+        // 3. 空格数量：保持棋盘灵活性（在上面统计，避免每次分配位置数组）
         score += emptyTiles * 100000;
 
         // 4. 单调性：方块有序排列

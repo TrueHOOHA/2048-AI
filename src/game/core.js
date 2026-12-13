@@ -11,7 +11,21 @@ export class GameCore {
         this.score = 0;
         this.over = false;
         this.won = false;
-        this.bestScore = parseInt(localStorage.getItem('bestScore') || '0');
+        // 达成 2048 后是否已选择继续游戏
+        this.keepPlaying = false;
+        this.bestScore = this.loadBestScore();
+    }
+
+    /**
+     * 读取最高分（localStorage 不可用时静默降级）
+     */
+    loadBestScore() {
+        try {
+            if (typeof localStorage === 'undefined') return 0;
+            return parseInt(localStorage.getItem('bestScore') || '0', 10) || 0;
+        } catch {
+            return 0;
+        }
     }
 
     /**
@@ -22,6 +36,7 @@ export class GameCore {
         this.score = 0;
         this.over = false;
         this.won = false;
+        this.keepPlaying = false;
         
         // 添加初始瓦片
         this.grid.insertTileAtRandomEmptyPosition();
@@ -63,9 +78,10 @@ export class GameCore {
      * direction: 0-上, 1-右, 2-下, 3-左
      */
     move(direction) {
-        if (this.over || this.won) return false;
+        if (this.over) return false;
+        // 达成 2048 后需要先确认“继续游戏”
+        if (this.won && !this.keepPlaying) return false;
         
-        const previousGrid = this.grid.clone();
         let moved = false;
         
         if (direction === 0) { // 上
@@ -140,15 +156,33 @@ export class GameCore {
     updateBestScore() {
         if (this.score > this.bestScore) {
             this.bestScore = this.score;
-            localStorage.setItem('bestScore', this.bestScore);
+            try {
+                if (typeof localStorage !== 'undefined') {
+                    localStorage.setItem('bestScore', this.bestScore);
+                }
+            } catch {
+                // 忽略存储失败（隐私模式/配额已满）
+            }
         }
+    }
+
+    /**
+     * 达成 2048 后继续游戏
+     */
+    continueAfterWin() {
+        if (this.won) this.keepPlaying = true;
     }
 
     /**
      * 检查是否有可用移动
      */
     hasAvailableMoves() {
-        if (!this.grid.isFull()) return true;
+        // 先找空格，避免 isFull() 分配整个空位数组
+        for (let x = 0; x < this.size; x++) {
+            for (let y = 0; y < this.size; y++) {
+                if (this.grid.cells[x][y] === 0) return true;
+            }
+        }
         
         // 检查横向
         for (let y = 0; y < this.size; y++) {
@@ -175,7 +209,7 @@ export class GameCore {
      * 检查游戏状态
      */
     checkGameStatus() {
-        if (this.won) {
+        if (this.won && !this.keepPlaying) {
             return 'won';
         } else if (!this.hasAvailableMoves()) {
             this.over = true;
@@ -209,14 +243,14 @@ export class GameCore {
      * 检查游戏是否结束
      */
     isGameOver() {
-        return this.over || this.won;
+        return this.over || (this.won && !this.keepPlaying);
     }
 
     /**
      * 模拟移动（用于AI）
      */
     simulateMove(grid, direction) {
-        const newGrid = JSON.parse(JSON.stringify(grid));
+        const newGrid = grid.map(column => column.slice());
         let moved = false;
         let scoreDelta = 0;
         

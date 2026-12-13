@@ -11,11 +11,6 @@ export class GameAI {
         this.algorithm = 'adaptive'; // 默认使用自适应算法
         this.depth = 5; // 默认搜索深度
         this.nodesEvaluated = 0;
-        this.timeStats = {
-            expectimax: [],
-            mcts: [],
-            hybrid: []
-        };
         this.evaluator = new Evaluator();
         
         // 初始化各种算法实例
@@ -37,9 +32,9 @@ export class GameAI {
      * 设置搜索深度
      */
     setDepth(depth) {
-        this.depth = depth;
+        this.depth = Math.max(1, Math.min(8, depth));
         if (this.expectimaxAI) {
-            this.expectimaxAI.setDepth(depth);
+            this.expectimaxAI.setDepth(this.depth);
         }
     }
 
@@ -78,9 +73,9 @@ export class GameAI {
         this.updateStats(endTime - startTime);
 
         if (direction !== null) {
-            this.game.move(direction);
+            const moved = this.game.move(direction);
             this.game.checkGameStatus();
-            return direction;
+            return moved ? direction : null;
         }
         return null;
     }
@@ -93,21 +88,21 @@ export class GameAI {
         const highestTile = this.evaluator.getHighestTile(grid);
         const emptyTiles = this.evaluator.getAvailablePositions(grid).length;
 
-        if (highestTile >= 1024) {
-            return 'hybrid';
-        } else if (highestTile >= 256 || emptyTiles <= 6) {
+        // 高价值局面或空间紧张时使用更深的混合搜索，其余走标准 Expectimax
+        if (highestTile >= 256 || emptyTiles <= 6) {
             return 'hybrid';
         }
         return 'expectimax';
     }
 
     /**
-     * Expectimax决策（同步为主，worker 可用时异步加速）
+     * Expectimax决策（同步；worker 模块另有异步入口但默认流程保持同步）
      */
-    expectimaxDecision() {
+    expectimaxDecision(depth = this.depth) {
+        const searchDepth = Math.max(1, Math.min(8, depth));
         this.nodesEvaluated = 0;
         this.expectimaxAI.nodesEvaluated = 0;
-        const dir = this.expectimaxAI.getBestMove(this.game, this.depth);
+        const dir = this.expectimaxAI.getBestMove(this.game, searchDepth);
         this.nodesEvaluated = this.expectimaxAI.nodesEvaluated;
         return dir;
     }
@@ -119,7 +114,8 @@ export class GameAI {
         // 这里提供一个简化的MCTS实现
         // 在实际应用中，完整的MCTS会更复杂
         const grid = this.game.getGrid();
-        const simulations = Math.pow(2, this.depth) * 50;
+        // 限制模拟次数：深度 8 时 2^8*50=12800 次会让浏览器卡死数秒
+        const simulations = Math.min(Math.pow(2, this.depth) * 50, 2000);
 
         const stats = [0, 0, 0, 0]; // 统计四个方向的胜率
         const moves = [0, 0, 0, 0]; // 统计四个方向的有效移动次数
@@ -229,30 +225,13 @@ export class GameAI {
      */
     hybridDecision() {
         const grid = this.game.getGrid();
-        const emptyTiles = this.evaluator.getAvailablePositions(grid).length;
         const highestTile = this.evaluator.getHighestTile(grid);
 
-        if (highestTile >= 1024) {
-            const savedDepth = this.depth;
-            this.depth = Math.max(this.depth + 1, 6);
-            const direction = this.expectimaxDecision();
-            this.depth = savedDepth;
-            return direction;
-        } else if (this.evaluator.evaluateSnakePattern(grid) > 0.7) {
+        // 高价值局面直接加深搜索；蛇形保持较好时优先维持趋势
+        if (highestTile < 1024 && this.evaluator.evaluateSnakePattern(grid) > 0.7) {
             return this.maintainSnakePattern(grid);
-        } else if (emptyTiles >= 8) {
-            const savedDepth = this.depth;
-            this.depth = Math.min(this.depth + 1, 7);
-            const direction = this.expectimaxDecision();
-            this.depth = savedDepth;
-            return direction;
-        } else {
-            const savedDepth = this.depth;
-            this.depth = Math.min(this.depth + 1, 7);
-            const direction = this.expectimaxDecision();
-            this.depth = savedDepth;
-            return direction;
         }
+        return this.expectimaxDecision(Math.min(this.depth + 1, 8));
     }
 
     /**
@@ -314,6 +293,7 @@ export class GameAI {
      * 更新算法显示
      */
     updateAlgorithmDisplay(algorithm) {
+        if (typeof document === 'undefined') return;
         const element = document.getElementById('current-algorithm');
         if (element) {
             const names = {
@@ -330,11 +310,14 @@ export class GameAI {
      * 更新统计信息
      */
     updateStats(timeElapsed) {
+        if (typeof document === 'undefined') return;
         const timeElement = document.getElementById('ai-time');
         const nodesElement = document.getElementById('nodes-evaluated');
         
         if (timeElement) {
-            timeElement.textContent = Math.round(timeElapsed);
+            timeElement.textContent = timeElapsed < 10
+                ? timeElapsed.toFixed(1)
+                : Math.round(timeElapsed);
         }
         if (nodesElement) {
             nodesElement.textContent = this.nodesEvaluated;

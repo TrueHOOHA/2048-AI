@@ -95,6 +95,10 @@ header {
   padding: 16px;
   background: linear-gradient(145deg, #d4c4b0, #c8b6a2);
   box-shadow: 0 8px 40px rgba(74, 53, 32, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overscroll-behavior: contain;
 }
 
 .grid-container {
@@ -156,6 +160,19 @@ header {
 .tile-512  { background: linear-gradient(145deg, #f0c860, #e0b850); color: #4a3520; font-size: 30px; }
 .tile-1024 { background: linear-gradient(145deg, #f0c44a, #e0b438); color: #4a3520; font-size: 26px; }
 .tile-2048 { background: linear-gradient(145deg, #f0c030, #e0b020); color: #4a3520; font-size: 26px; }
+.tile-super {
+  background: linear-gradient(145deg, #3d2b1f, #2a1d14);
+  color: #f5e6c8;
+  font-size: 22px;
+  box-shadow: 0 0 18px rgba(240, 192, 48, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+.tile-4096, .tile-8192, .tile-16384, .tile-32768 {
+  background: linear-gradient(145deg, #3d2b1f, #2a1d14);
+  color: #f5e6c8;
+  font-size: 22px;
+  box-shadow: 0 0 18px rgba(240, 192, 48, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+.tile-16384, .tile-32768 { font-size: 18px; }
 
 /* ---- Game Message ---- */
 .game-message {
@@ -203,6 +220,23 @@ header {
 
 .retry-button:hover {
   background: #5c4530;
+}
+
+.lower {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.continue-button {
+  display: none;
+  background: rgba(74, 53, 32, 0.85);
+}
+
+.game-message.game-won .continue-button {
+  display: inline-block;
 }
 
 /* ---- AI Panel ---- */
@@ -332,6 +366,11 @@ header {
   background: rgba(74, 53, 32, 0.14);
 }
 
+.ai-btns button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .ai-stats {
   background: rgba(255, 255, 255, 0.4);
   border-radius: 12px;
@@ -343,6 +382,7 @@ header {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .ai-stats b {
@@ -366,7 +406,7 @@ header {
 }
 
 /* ---- Responsive ---- */
-@media screen and (max-width: 700px) {
+@media screen and (max-width: 720px) {
   .game-layout {
     flex-direction: column;
     align-items: center;
@@ -392,6 +432,12 @@ header {
     padding: 12px;
   }
 
+  .grid-container,
+  .tile-container {
+    width: calc(100% - 24px);
+    height: calc(100% - 24px);
+  }
+
   .grid-cell {
     width: 66.5px;
     height: 66.5px;
@@ -409,6 +455,10 @@ header {
     font-size: 26px;
   }
 
+  .tile-super {
+    font-size: 18px;
+  }
+
   .tile-128, .tile-256, .tile-512 {
     font-size: 22px;
   }
@@ -417,11 +467,58 @@ header {
     font-size: 18px;
   }
 
+  .tile-4096, .tile-8192 {
+    font-size: 16px;
+  }
+
+  .tile-16384, .tile-32768 {
+    font-size: 13px;
+  }
+
   .ai-panel {
     width: 100%;
   }
 
   .logo h1 {
     font-size: 28px;
+  }
+}
+
+/* 320px 级小屏：把棋盘缩到 280px，避免横向滚动 */
+@media screen and (max-width: 355px) {
+  .game-container {
+    width: 280px;
+    height: 280px;
+  }
+
+  .grid-cell,
+  .tile {
+    width: 56.5px;
+    height: 56.5px;
+  }
+
+  .tile {
+    line-height: 56.5px;
+    font-size: 22px;
+  }
+
+  .tile-super {
+    font-size: 14px;
+  }
+
+  .tile-128, .tile-256, .tile-512 {
+    font-size: 18px;
+  }
+
+  .tile-1024, .tile-2048 {
+    font-size: 15px;
+  }
+
+  .tile-4096, .tile-8192 {
+    font-size: 14px;
+  }
+
+  .tile-16384, .tile-32768 {
+    font-size: 12px;
   }
 }

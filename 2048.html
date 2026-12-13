@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>2048 · 智合</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,10 +28,11 @@
 
   <div class="game-layout">
     <div class="game-container">
-      <div class="game-message">
+      <div class="game-message" aria-live="polite">
         <p></p>
         <div class="lower">
-          <a class="retry-button">再来一次</a>
+          <button type="button" class="retry-button continue-button" id="continue-game">继续游戏</button>
+          <button type="button" class="retry-button" data-action="restart">再来一次</button>
         </div>
       </div>
       <div class="grid-container">
@@ -71,8 +73,8 @@
       <div class="ai-btns">
         <button id="ai-move" class="btn-primary">AI 走一步</button>
         <button id="ai-auto-play" class="btn-primary">自动游戏</button>
-        <button id="ai-stop" class="btn-ghost">停止</button>
-        <button class="btn-ghost retry-button" onclick="document.querySelector('.retry-button')?.click()">重来</button>
+        <button id="ai-stop" class="btn-ghost" disabled>停止</button>
+        <button class="btn-ghost" data-action="restart">重来</button>
       </div>
       <div class="ai-stats">
         <span>思考时间 <b id="ai-time">0</b> ms</span>
@@ -83,7 +85,7 @@
   </div>
 
   <div class="explain">
-    <strong>方向键</strong> 或 <strong>WASD</strong> 移动 · 相同数字合并 · AI 算法辅助
+    <strong>方向键</strong> 或 <strong>WASD</strong> 移动 · 移动端滑动 · 相同数字合并 · AI 算法辅助
   </div>
 </div>
 <script type="module" src="src/main.js"></script>

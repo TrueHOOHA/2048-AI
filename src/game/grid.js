@@ -26,7 +26,11 @@ export class Grid {
      * 克隆网格
      */
     clone() {
-        return JSON.parse(JSON.stringify(this.cells));
+        const cells = new Array(this.size);
+        for (let x = 0; x < this.size; x++) {
+            cells[x] = this.cells[x].slice();
+        }
+        return cells;
     }
 
     /**

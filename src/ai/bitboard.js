@@ -31,7 +31,7 @@ function initTables() {
         let scoreLeft = 0;
         for (let i = 0; i < arr.length - 1; i++) {
             if (arr[i] !== 0 && arr[i] === arr[i + 1]) {
-                arr[i]++;
+                arr[i] = Math.min(arr[i] + 1, CELL_MASK);
                 scoreLeft += 1 << arr[i];
                 arr[i + 1] = 0;
             }
@@ -46,7 +46,7 @@ function initTables() {
         let scoreRight = 0;
         for (let i = arr.length - 1; i > 0; i--) {
             if (arr[i] !== 0 && arr[i] === arr[i - 1]) {
-                arr[i]++;
+                arr[i] = Math.min(arr[i] + 1, CELL_MASK);
                 scoreRight += 1 << arr[i];
                 arr[i - 1] = 0;
             }
@@ -68,7 +68,9 @@ export function gridToBB(grid) {
         for (let y = 0; y < SIZE; y++) {
             const val = grid[x][y];
             if (val !== 0) {
-                const exp = Math.log2(val);
+                // 每格 4 bit 最大只能表示 32768；65536+ 按 32768 处理，
+                // 否则指数 16 会溢出到相邻格，破坏整张位棋盘。
+                const exp = Math.min(Math.round(Math.log2(val)), 15);
                 bb |= BigInt(exp) << BigInt(CELL_BITS * (x + SIZE * y));
             }
         }
@@ -77,17 +79,24 @@ export function gridToBB(grid) {
 }
 
 /**
+ * 将 BigInt 位棋盘写入已有的 2D 数组（避免搜索叶子节点反复分配）
+ */
+export function bbToGridInto(bb, grid) {
+    for (let x = 0; x < SIZE; x++) {
+        for (let y = 0; y < SIZE; y++) {
+            const exp = Number((bb >> BigInt(CELL_BITS * (x + SIZE * y))) & BigInt(CELL_MASK));
+            grid[x][y] = exp !== 0 ? 1 << exp : 0;
+        }
+    }
+    return grid;
+}
+
+/**
  * 将 BigInt 位棋盘转换为 2D 数组（grid[x][y] = 2/4/8/...）
  */
 export function bbToGrid(bb) {
     const grid = Array.from({ length: SIZE }, () => new Array(SIZE).fill(0));
-    for (let x = 0; x < SIZE; x++) {
-        for (let y = 0; y < SIZE; y++) {
-            const exp = Number((bb >> BigInt(CELL_BITS * (x + SIZE * y))) & BigInt(CELL_MASK));
-            if (exp !== 0) grid[x][y] = 1 << exp;
-        }
-    }
-    return grid;
+    return bbToGridInto(bb, grid);
 }
 
 function getRow(bb, y) {

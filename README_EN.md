@@ -6,20 +6,22 @@ A 2048 puzzle game with an AI assistant. Built with modern ES6 modules, featurin
 
 ## Features
 
-- **AI Assistant**: Expectimax search with bitboard optimization, transposition table, and chance sampling
-- **Adaptive Algorithm**: Dynamically switches between Expectimax and Hybrid based on the board state
-- **Adjustable Depth**: 1-8 levels with real-time stats (thinking time, nodes evaluated)
+- **AI Assistant**: Expectimax with time-budgeted iterative deepening; default depth 6
+- **Three Modes**: Standard (fast) / Deep (iterative deepening) / Adaptive (endgame boost)
+- **Adjustable Depth**: 1-8 levels with real-time stats (time, completed depth, nodes)
 - **Smooth Animations**: Tile movement, merge, and spawn animations powered by CSS transitions
 - **Continue After 2048**: Keep playing for 4096, 8192, and beyond with dedicated tile styles
+- **Autosave / Undo**: Refresh keeps the current game; undo via button or Ctrl/Cmd+Z (undo history is per page load)
 - **Mobile Gestures**: Swipe on the board; the layout repositions itself on resize
-- **Regression Tests**: Node tests for game rules, bitboard consistency, and AI search
-- **Web Worker Ready**: The worker module (`ai-worker.js`) is callable and verified to return results
+- **Regression Tests**: Node tests for rules, autosave/undo, bitboard consistency, and AI search
+- **Deep Background Search**: Deep mode runs in a Web Worker so slow searches do not freeze the UI
 - **Warm Texture UI**: Wood-grain board + glassmorphism AI panel, responsive on desktop and mobile
 
 ## Project Structure
 
 ```
 ├── index.html           # Main entry
+├── 2048.html            # Legacy URL, redirects to index.html
 ├── style.css            # Styles
 ├── src/
 │   ├── main.js          # Controller: coordinates game/AI/UI
@@ -36,6 +38,7 @@ A 2048 puzzle game with an AI assistant. Built with modern ES6 modules, featurin
 │   └── ui/
 │       └── renderer.js  # Renderer (tile animations + score)
 ├── tests/               # Node regression tests
+├── .github/workflows/   # CI: npm test on Node 20/22
 └── package.json
 ```
 
@@ -55,26 +58,30 @@ Then open `http://localhost:8080` in your browser (ES modules require a local se
 - **Swipe** (mobile): Drag up/down/left/right on the board
 - **AI Step**: Let the AI calculate the best move
 - **Auto Play**: Continuous AI gameplay (stops on game over; a player key takes over)
-- **Algorithm**: Expectimax / MCTS / Hybrid / Adaptive
-- **Search Depth**: 1-8 levels, adjustable in real-time
+- **Algorithm**: Standard ExpectiMax / Deep search / Adaptive (recommended)
+- **Base Depth**: 1-8 levels, default 6 (Deep/adaptive modes search deeper on top of this)
+- **Undo**: Button or Ctrl/Cmd+Z
+- **Autosave**: Saved after every move; refresh restores the board
 - **Continue**: After reaching 2048, click “Continue” to keep playing
 
 ## AI Algorithms
 
 | Algorithm | Description |
 |-----------|-------------|
-| **Expectimax** | Expectimax search with bitboard acceleration, transposition table, and heuristic sampling. The strongest algorithm by default. |
-| **MCTS** | Monte Carlo Tree Search (simplified random simulation version, capped simulation count) |
-| **Hybrid** | Mixed strategy: deeper search for high-value boards, snake pattern maintenance |
-| **Adaptive** | Dynamically selects Expectimax or Hybrid based on highest tile and empty cell count |
+| **Standard ExpectiMax** | Fixed depth with a 250ms safety cap, fast; default depth 6 |
+| **Deep** | Base depth +2 with a 120ms iterative-deepening cap; stronger endgame, slower |
+| **Adaptive** | Fixed depth normally, deeper only in the last 1-2 empty cells; recommended |
+
+All modes share a terminal-state penalty: the search avoids branches that end with no legal moves instead of treating them as ordinary positions.
 
 ## Performance Optimizations
 
 - **BitBoard**: 64-bit BigInt board representation. Move simulation uses a 65536-entry precomputed lookup table (O(1) per row). Cloning is just copying a single integer.
 - **Transposition Table**: Caches board evaluations across search branches, with automatic cleanup at 20000 entries.
-- **Full Search**: Removed the old absolute-score early-exit pruning (which made depth 5 search only ~40 nodes in practice). Depth 5 now usually reaches 2048 in self-play.
-- **Move Ordering**: Right → down → left → up heuristic order.
-- **Web Worker**: `runSearch()` in `multi-thread.js` can run the same Expectimax implementation off the main thread; the default flow stays synchronous to avoid async state races.
+- **Terminal Penalty**: Leaf/chance nodes that have no legal moves return `-1e12`, so the AI actively avoids dead ends. In an 8-game comparison this raised the depth-5 4096 rate from 0/8 to 4/8.
+- **Iterative Deepening + Time Budget**: Deep/adaptive modes finish a shallower search first and fall back to the last completed depth before a deadline, preventing pathological search explosions.
+- **Default Depth 6**: 23/24 self-play games reached 2048 and 7/24 reached 4096, at ~7-15ms per move.
+- **Web Worker**: Deep mode searches in a background thread via `multi-thread.js`; the UI stays responsive during the search. Standard/adaptive modes stay synchronous (usually <20ms per move).
 
 ## Testing
 
@@ -82,7 +89,7 @@ Then open `http://localhost:8080` in your browser (ES modules require a local se
 npm test
 ```
 
-Covers game rules (single merge per move, scoring, continue-after-2048, game-over detection), bitboard/GameCore consistency on random boards, and AI search (legal moves, depth-5/8 node-count regression, MCTS simulation cap, worker-unavailable fallback).
+Covers game rules (single merge per move, scoring, continue-after-2048, game-over detection), autosave/load with corrupt-save rejection, undo, bitboard/GameCore consistency on random boards, and AI search (legal moves, depth-5/8 node-count regression, Deep/adaptive modes, worker-unavailable fallback).
 
 ## License
 

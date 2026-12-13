@@ -101,6 +101,11 @@ header {
   overscroll-behavior: contain;
 }
 
+.game-container:focus-visible {
+  outline: 2px solid #8a6b4a;
+  outline-offset: 4px;
+}
+
 .grid-container {
   position: absolute;
   z-index: 1;
@@ -369,6 +374,10 @@ header {
 .ai-btns button:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.ai-btns button[data-action="restart"] {
+  grid-column: 1 / -1;
 }
 
 .ai-stats {

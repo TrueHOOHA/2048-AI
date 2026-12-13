@@ -25,6 +25,8 @@ export class GameController {
 
         this.autoPlayTimer = null;
         this.autoPlaying = false;
+        this.aiBusy = false;
+        this.actionToken = 0;
         this.resizeTimer = null;
 
         this.init();
@@ -34,10 +36,17 @@ export class GameController {
      * 初始化游戏
      */
     init() {
-        this.game.reset();
-        this.renderer.render(null);
+        const restored = this.game.loadSaved();
+        if (restored) {
+            this.renderer.renderStatic();
+        } else {
+            this.game.reset();
+            this.renderer.render(null);
+        }
+
         this.bindEvents();
         this.ai.updateAlgorithmDisplay(this.ai.algorithm);
+        this.checkGameStatus();
     }
 
     /**
@@ -61,6 +70,13 @@ export class GameController {
      */
     bindKeyboardEvents() {
         document.addEventListener('keydown', (e) => {
+            // Ctrl/Cmd + Z 撤销（输入控件内保留浏览器原生行为）
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !this.isFormField(e.target)) {
+                e.preventDefault();
+                this.undo();
+                return;
+            }
+
             // 不要抢走输入控件（下拉框/滑块）的方向键
             if (this.isFormField(e.target)) return;
             if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -74,6 +90,7 @@ export class GameController {
 
             // 自动游戏时玩家操作：先停掉 AI，避免双走
             if (this.autoPlaying) this.stopAutoPlay();
+            if (this.aiBusy) return;
 
             this.makeHumanMove(direction);
         });
@@ -101,12 +118,30 @@ export class GameController {
     }
 
     /**
+     * 撤销上一步
+     */
+    undo() {
+        // 无条件停止/取消可能正在进行的 AI 搜索
+        this.stopAutoPlay();
+        if (this.game.undo()) {
+            this.renderer.renderStatic();
+            this.checkGameStatus();
+        }
+        this.updateAIControlState();
+    }
+
+    /**
      * 绑定按钮事件
      */
     bindButtonEvents() {
         document.querySelectorAll('[data-action="restart"]').forEach((button) => {
             button.addEventListener('click', () => this.restart());
         });
+
+        const undoButton = document.getElementById('undo');
+        if (undoButton) {
+            undoButton.addEventListener('click', () => this.undo());
+        }
 
         const continueButton = document.getElementById('continue-game');
         if (continueButton) {
@@ -147,9 +182,9 @@ export class GameController {
         // AI移动按钮
         const aiMoveButton = document.getElementById('ai-move');
         if (aiMoveButton) {
-            aiMoveButton.addEventListener('click', () => {
+            aiMoveButton.addEventListener('click', async () => {
                 if (this.autoPlaying) this.stopAutoPlay();
-                this.makeAIMove();
+                await this.makeAIMove();
             });
         }
 
@@ -206,6 +241,7 @@ export class GameController {
 
             // 玩家滑动时接管，停掉自动游戏
             if (this.autoPlaying) this.stopAutoPlay();
+            if (this.aiBusy) return;
 
             const direction = Math.abs(dx) > Math.abs(dy)
                 ? (dx > 0 ? 1 : 3)  // 右 / 左
@@ -215,16 +251,40 @@ export class GameController {
     }
 
     /**
-     * 让 AI 走一步
+     * 让 AI 走一步（Deep 模式会异步走 Worker）
      */
-    makeAIMove() {
-        if (this.game.isGameOver()) return false;
+    async makeAIMove() {
+        if (this.game.isGameOver() || this.aiBusy) return false;
 
+        const token = ++this.actionToken;
         const prevGrid = this.game.grid.clone();
-        const direction = this.ai.makeOneMove();
+        this.aiBusy = true;
+        this.updateAIControlState();
 
-        // AI 找不到合法移动（例如棋盘已无路可走），不要用假方向重绘
-        if (direction === null) {
+        let direction = null;
+        try {
+            direction = this.ai.algorithm === 'deep'
+                ? await this.ai.decideMoveAsync()
+                : this.ai.decideMove();
+        } catch (err) {
+            console.error('AI search failed', err);
+        } finally {
+            if (token === this.actionToken) {
+                this.aiBusy = false;
+                this.updateAIControlState();
+            }
+        }
+
+        // 搜索期间被重开/撤销/停止：结果作废
+        if (token !== this.actionToken) return false;
+
+        if (direction === null || direction === undefined) {
+            this.checkGameStatus();
+            return false;
+        }
+
+        const moved = this.game.move(direction);
+        if (!moved) {
             this.checkGameStatus();
             return false;
         }
@@ -238,7 +298,7 @@ export class GameController {
      * 启动自动游戏：用 setTimeout 链式调度，保证一步算完再排下一步
      */
     startAutoPlay() {
-        if (this.autoPlaying || this.game.isGameOver()) return;
+        if (this.autoPlaying || this.aiBusy || this.game.isGameOver()) return;
 
         this.autoPlaying = true;
         this.updateAIControlState();
@@ -246,14 +306,14 @@ export class GameController {
         this.autoPlayTimer = setTimeout(() => this.autoPlayTick(), 0);
     }
 
-    autoPlayTick() {
+    async autoPlayTick() {
         this.autoPlayTimer = null;
         if (!this.autoPlaying || this.game.isGameOver()) {
             this.stopAutoPlay();
             return;
         }
 
-        const moved = this.makeAIMove();
+        const moved = await this.makeAIMove();
 
         // 胜利/失败/手动停止/无合法移动后不再排队
         if (!moved || !this.autoPlaying || this.game.isGameOver()) {
@@ -269,6 +329,9 @@ export class GameController {
             this.autoPlayTimer = null;
         }
         this.autoPlaying = false;
+        // 让仍在等待的异步搜索作废，并解除按钮锁定
+        this.actionToken++;
+        this.aiBusy = false;
         this.updateAIControlState();
     }
 
@@ -276,12 +339,13 @@ export class GameController {
         const moveButton = document.getElementById('ai-move');
         const autoButton = document.getElementById('ai-auto-play');
         const stopButton = document.getElementById('ai-stop');
+        const undoButton = document.getElementById('undo');
         const gameOver = this.game.isGameOver();
 
-        if (moveButton) moveButton.disabled = this.autoPlaying || gameOver;
-        if (moveButton) moveButton.disabled = this.autoPlaying || gameOver;
-        if (autoButton) autoButton.disabled = this.autoPlaying || gameOver;
+        if (moveButton) moveButton.disabled = this.autoPlaying || this.aiBusy || gameOver;
+        if (autoButton) autoButton.disabled = this.autoPlaying || this.aiBusy || gameOver;
         if (stopButton) stopButton.disabled = !this.autoPlaying;
+        if (undoButton) undoButton.disabled = this.autoPlaying || this.aiBusy || !this.game.canUndo();
     }
 
     /**
@@ -320,8 +384,10 @@ export class GameController {
 
         const timeElement = document.getElementById('ai-time');
         const nodesElement = document.getElementById('nodes-evaluated');
+        const depthElement = document.getElementById('search-depth');
         if (timeElement) timeElement.textContent = '0';
         if (nodesElement) nodesElement.textContent = '0';
+        if (depthElement) depthElement.textContent = '0';
     }
 }
 

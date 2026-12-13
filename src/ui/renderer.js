@@ -13,8 +13,11 @@ export class Renderer {
         this.scoreContainer = document.getElementById('score');
         this.bestScoreContainer = document.getElementById('best-score');
         this.messageContainer = document.querySelector('.game-message');
+        this.gameContainer = document.querySelector('.game-container');
+        this.gridCells = Array.from(document.querySelectorAll('.grid-cell'));
         this.step = FALLBACK_STEP_DESKTOP;
         this.renderToken = 0;
+        this.messageVisible = false;
         this.measureLayout();
     }
 
@@ -120,6 +123,47 @@ export class Renderer {
         }
 
         this.updateScore();
+        this.updateAriaGrid();
+    }
+
+    /**
+     * 直接重建当前局面（用于撤销/读档），不播放动画
+     */
+    renderStatic() {
+        if (!this.tileContainer) return;
+
+        this.measureLayout();
+        ++this.renderToken;
+        this.tileContainer.innerHTML = '';
+
+        for (let x = 0; x < this.game.size; x++) {
+            for (let y = 0; y < this.game.size; y++) {
+                const value = this.game.grid.cells[x][y];
+                if (value !== 0) {
+                    this.tileContainer.appendChild(this._createTileEl(value, x, y));
+                }
+            }
+        }
+        this.updateScore();
+        this.updateAriaGrid();
+    }
+
+    /**
+     * 把棋盘值写进 gridcell 的 aria-label，屏幕阅读器可直接读 4x4 棋盘
+     */
+    updateAriaGrid() {
+        if (this.gridCells.length !== 16) return;
+        for (let y = 0; y < 4; y++) {
+            for (let x = 0; x < 4; x++) {
+                const value = this.game.grid.cells[x][y];
+                const cell = this.gridCells[y * 4 + x];
+                if (cell) {
+                    cell.setAttribute('aria-label', value === 0
+                        ? `第 ${y + 1} 行第 ${x + 1} 列：空格`
+                        : `第 ${y + 1} 行第 ${x + 1} 列：${value}`);
+                }
+            }
+        }
     }
 
     _createSlidingTile(value, fromX, fromY, toX, toY) {
@@ -264,17 +308,32 @@ export class Renderer {
 
     showMessage(message, type = '') {
         if (this.messageContainer) {
+            const wasVisible = this.messageVisible;
             this.messageContainer.style.display = 'flex';
             this.messageContainer.classList.remove('game-won', 'game-over');
             if (type) this.messageContainer.classList.add(type);
             const p = this.messageContainer.querySelector('p');
             if (p) p.textContent = message;
+            this.messageVisible = true;
+
+            // 弹窗出现时把焦点放到主操作，键盘用户可以立即继续/重开
+            if (!wasVisible) {
+                const target = type === 'game-won'
+                    ? this.messageContainer.querySelector('.continue-button')
+                    : this.messageContainer.querySelector('[data-action="restart"]');
+                if (target) target.focus({ preventScroll: true });
+            }
         }
     }
 
     hideMessage() {
         if (this.messageContainer) {
+            const wasVisible = this.messageVisible;
             this.messageContainer.style.display = 'none';
+            this.messageVisible = false;
+            if (wasVisible && this.gameContainer) {
+                this.gameContainer.focus({ preventScroll: true });
+            }
         }
     }
 }

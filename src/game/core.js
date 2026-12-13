@@ -1,5 +1,8 @@
 import { Grid } from './grid.js';
 
+const MAX_HISTORY = 50;
+const SAVE_KEY = 'savedGame';
+
 /**
  * 2048游戏核心类
  * 负责处理游戏逻辑、移动操作和游戏状态管理
@@ -14,6 +17,8 @@ export class GameCore {
         // 达成 2048 后是否已选择继续游戏
         this.keepPlaying = false;
         this.bestScore = this.loadBestScore();
+        // 撤销栈（不持久化）
+        this.history = [];
     }
 
     /**
@@ -37,10 +42,103 @@ export class GameCore {
         this.over = false;
         this.won = false;
         this.keepPlaying = false;
+        this.history = [];
         
         // 添加初始瓦片
         this.grid.insertTileAtRandomEmptyPosition();
         this.grid.insertTileAtRandomEmptyPosition();
+        this.saveState();
+    }
+
+    /**
+     * 当前状态的浅快照（用于撤销/存档）
+     */
+    createSnapshot() {
+        return {
+            cells: this.grid.cells.map(column => column.slice()),
+            score: this.score,
+            over: this.over,
+            won: this.won,
+            keepPlaying: this.keepPlaying
+        };
+    }
+
+    /**
+     * 保存到 localStorage；隐私模式/配额满时静默失败
+     */
+    saveState() {
+        try {
+            if (typeof localStorage === 'undefined') return;
+            localStorage.setItem(SAVE_KEY, JSON.stringify({
+                version: 1,
+                ...this.createSnapshot()
+            }));
+        } catch {
+            // 忽略
+        }
+    }
+
+    /**
+     * 恢复上次保存的局面；无效存档返回 false
+     */
+    loadSaved() {
+        try {
+            if (typeof localStorage === 'undefined') return false;
+            const raw = localStorage.getItem(SAVE_KEY);
+            if (!raw) return false;
+            const data = JSON.parse(raw);
+            if (!this.isValidState(data)) return false;
+
+            this.grid.cells = data.cells.map(column => column.slice());
+            this.score = data.score;
+            this.over = !!data.over;
+            this.won = !!data.won;
+            this.keepPlaying = !!data.keepPlaying;
+            this.history = [];
+            this.updateBestScore();
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    isValidState(data) {
+        if (!data || data.version !== 1) return false;
+        if (!Array.isArray(data.cells) || data.cells.length !== this.size) return false;
+        if (!Number.isInteger(data.score) || data.score < 0) return false;
+
+        let tiles = 0;
+        for (const column of data.cells) {
+            if (!Array.isArray(column) || column.length !== this.size) return false;
+            for (const value of column) {
+                if (!Number.isInteger(value) || value < 0) return false;
+                if (value !== 0) {
+                    // 只接受 2 的幂，避免损坏的存档喂给 AI/渲染器
+                    if (value < 2 || value > (1 << 20) || (value & (value - 1)) !== 0) return false;
+                    tiles++;
+                }
+            }
+        }
+        return tiles > 0;
+    }
+
+    /**
+     * 撤销上一步；没有历史时返回 false
+     */
+    undo() {
+        if (this.history.length === 0) return false;
+        const snapshot = this.history.pop();
+        this.grid.cells = snapshot.cells;
+        this.score = snapshot.score;
+        this.over = snapshot.over;
+        this.won = snapshot.won;
+        this.keepPlaying = snapshot.keepPlaying;
+        this.saveState();
+        return true;
+    }
+
+    canUndo() {
+        return this.history.length > 0;
     }
 
     /**
@@ -82,6 +180,7 @@ export class GameCore {
         // 达成 2048 后需要先确认“继续游戏”
         if (this.won && !this.keepPlaying) return false;
         
+        const snapshot = this.createSnapshot();
         let moved = false;
         
         if (direction === 0) { // 上
@@ -143,8 +242,11 @@ export class GameCore {
         }
         
         if (moved) {
+            this.history.push(snapshot);
+            if (this.history.length > MAX_HISTORY) this.history.shift();
             this.grid.insertTileAtRandomEmptyPosition();
             this.updateBestScore();
+            this.saveState();
         }
         
         return moved;
@@ -170,7 +272,10 @@ export class GameCore {
      * 达成 2048 后继续游戏
      */
     continueAfterWin() {
-        if (this.won) this.keepPlaying = true;
+        if (this.won) {
+            this.keepPlaying = true;
+            this.saveState();
+        }
     }
 
     /**

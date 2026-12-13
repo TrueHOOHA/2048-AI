@@ -47,26 +47,6 @@ export class Evaluator {
         return score;
     }
 
-    getAvailablePositions(grid) {
-        const positions = [];
-        for (let x = 0; x < this.gameSize; x++) {
-            for (let y = 0; y < this.gameSize; y++) {
-                if (grid[x][y] === 0) positions.push({x, y});
-            }
-        }
-        return positions;
-    }
-
-    getHighestTile(grid) {
-        let highest = 0;
-        for (let x = 0; x < this.gameSize; x++) {
-            for (let y = 0; y < this.gameSize; y++) {
-                highest = Math.max(highest, grid[x][y]);
-            }
-        }
-        return highest;
-    }
-
     evaluateMergeOpportunities(grid) {
         let mergeScore = 0;
         for (let y = 0; y < 4; y++) {
@@ -136,43 +116,5 @@ export class Evaluator {
             }
         }
         return smoothness;
-    }
-
-    /**
-     * 检查网格是否有可用移动
-     */
-    hasAvailableMoves(grid) {
-        for (let x = 0; x < this.gameSize; x++) {
-            for (let y = 0; y < this.gameSize; y++) {
-                if (grid[x][y] === 0) return true;
-            }
-        }
-        for (let x = 0; x < this.gameSize; x++) {
-            for (let y = 0; y < this.gameSize; y++) {
-                const val = grid[x][y];
-                if (x < this.gameSize - 1 && grid[x + 1][y] === val) return true;
-                if (y < this.gameSize - 1 && grid[x][y + 1] === val) return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * 蛇形模式得分（基于权重矩阵归一化，0~1）
-     */
-    evaluateSnakePattern(grid) {
-        const maxWeight = this.weightMatrix[0][0];
-        let score = 0;
-        let total = 0;
-        for (let x = 0; x < this.gameSize; x++) {
-            for (let y = 0; y < this.gameSize; y++) {
-                if (grid[x][y] !== 0) {
-                    score += this.weightMatrix[x][y] * grid[x][y];
-                    total += grid[x][y];
-                }
-            }
-        }
-        if (total === 0) return 0;
-        return Math.min(1, score / (total * maxWeight));
     }
 }
